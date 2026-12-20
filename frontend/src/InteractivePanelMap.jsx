@@ -5,7 +5,7 @@ import { useNavigate } from "react-router-dom";
 import { getUser } from "./utils/auth";
 import {
   AlertTriangle, Cable, Expand, Map, Minus, Move, Plus,
-  RefreshCw, Search, X, Zap, Undo2, Save, MousePointerClick,
+  RefreshCw, Search, X, Zap, Undo2, Save, MousePointerClick, Navigation,
 } from "lucide-react";
 import { mapPoint, readLock, readViewport, writeViewport } from "./pages/panelMapUtils";
 
@@ -216,6 +216,7 @@ export default function InteractivePanelMap() {
               Panel add / cable route sirf admin kr sakta ha. Admin account se login kro.
             </span>
           )}
+          <a href="https://maps.google.com/?q=31.400822,74.367490" target="_blank" rel="noreferrer" title="Google Maps pr asal location" className={`${btn} bg-sky-500 text-white`}><Navigation size={15} />Google Maps</a>
           <button onClick={load} title="Refresh" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
           <button onClick={() => { setMoving((v) => !v); setMode("view"); }} title="Move panels" className={`p-2.5 rounded-xl border ${moving ? "bg-yellow-500 text-black border-yellow-500" : "bg-white/10 text-white border-white/15"}`}><Move size={16} /></button>
           <button onClick={() => setFullscreen((v) => !v)} title="Fullscreen" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><Expand size={16} /></button>
@@ -286,9 +287,34 @@ export default function InteractivePanelMap() {
       <div className={`${fullscreen ? "fixed inset-3 z-[80]" : "relative"} bg-[#dfe7ee] border border-white/10 rounded-3xl overflow-hidden shadow-2xl`}>
         <div data-map ref={mapRef} onPointerDown={panStart} onClick={mapClick}
           className={`${fullscreen ? "h-[calc(100vh-24px)]" : "h-[520px] md:h-[650px]"} relative select-none touch-none overflow-hidden ${mode !== "view" ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
-          style={{ backgroundColor: "#e9eef3", backgroundImage: "linear-gradient(rgba(100,116,139,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(100,116,139,.14) 1px, transparent 1px)", backgroundSize: "44px 44px" }}>
+          style={{ backgroundColor: "#eef1e4", backgroundImage: "linear-gradient(rgba(100,116,139,.10) 1px, transparent 1px), linear-gradient(90deg, rgba(100,116,139,.10) 1px, transparent 1px)", backgroundSize: "44px 44px" }}>
           <div data-map-inner className="absolute inset-0" style={{ transform: `translate(${viewport.x}px,${viewport.y}px) scale(${viewport.scale})`, transformOrigin: "center" }}>
-            <img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ filter: "drop-shadow(0 10px 24px rgba(15,23,42,.22))" }} />
+            {/* Real-map surroundings: roads along the factory edges (behind the floor plan) */}
+            <div className="absolute left-0 right-0 bottom-0 h-[6.5%] pointer-events-none" style={{ background: "#f6c453", boxShadow: "0 -2px 0 #fff, 0 -4px 0 #d9a441" }}>
+              <div className="absolute left-0 right-0 top-1/2 -translate-y-1/2 border-t-2 border-dashed border-white/90" />
+            </div>
+            <div className="absolute left-0 top-0 bottom-0 w-[4%] pointer-events-none" style={{ background: "#e8e8e8", boxShadow: "2px 0 0 #fff, 4px 0 0 #cbd5e1" }}>
+              <div className="absolute top-0 bottom-0 left-1/2 -translate-x-1/2 border-l-2 border-dashed border-slate-400/70" />
+            </div>
+            <img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ mixBlendMode: "multiply", filter: "contrast(1.18) saturate(.85)" }} />
+            {/* Factory boundary: bold double line with corner ticks and a gate gap at the bottom */}
+            <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+              <rect x="5.2" y="3.2" width="92.6" height="89.6" fill="none" stroke="#334155" strokeWidth="2.6" vectorEffect="non-scaling-stroke" />
+              <rect x="6.1" y="4.4" width="90.8" height="87.2" fill="none" stroke="#64748b" strokeWidth="1" strokeDasharray="5 3" vectorEffect="non-scaling-stroke" />
+              <line x1="46" y1="92.8" x2="54" y2="92.8" stroke="#eef1e4" strokeWidth="5" vectorEffect="non-scaling-stroke" />
+              <line x1="46" y1="91.6" x2="46" y2="94" stroke="#334155" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
+              <line x1="54" y1="91.6" x2="54" y2="94" stroke="#334155" strokeWidth="2.4" vectorEffect="non-scaling-stroke" />
+            </svg>
+            {/* Compass (north) — graphic only, no text over the map */}
+            <svg viewBox="0 0 40 40" className="absolute top-3 right-3 w-10 h-10 pointer-events-none z-10" style={{ filter: "drop-shadow(0 2px 6px rgba(15,23,42,.35))" }}>
+              <circle cx="20" cy="20" r="18" fill="rgba(255,255,255,.92)" stroke="#94a3b8" strokeWidth="1.5" />
+              <polygon points="20,5 24,20 20,17 16,20" fill="#dc2626" />
+              <polygon points="20,35 24,20 20,23 16,20" fill="#64748b" />
+            </svg>
+            {/* Scale bar — graphic only */}
+            <div className="absolute bottom-[8%] right-3 z-10 pointer-events-none flex overflow-hidden rounded-sm border border-slate-600 shadow">
+              <span className="block w-8 h-1.5 bg-slate-700" /><span className="block w-8 h-1.5 bg-white" /><span className="block w-8 h-1.5 bg-slate-700" /><span className="block w-8 h-1.5 bg-white" />
+            </div>
             {routes.map((r) => (
               <svg key={r.id} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
                 <polyline points={(r.route_points || r.points || []).map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#0891b2" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
@@ -337,7 +363,11 @@ export default function InteractivePanelMap() {
         <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-yellow-400 inline-block" /> Maintenance / Affected</span>
         <span className="flex items-center gap-1.5"><span className="w-6 border-t-[3px] border-cyan-400 inline-block" /> Cable route</span>
         <span className="flex items-center gap-1.5"><span className="w-6 border-t-[3px] border-dashed border-yellow-400 inline-block" /> New route (drawing)</span>
-        <span className="ml-auto text-slate-500">Future Fashion (Pvt) Ltd • 31.400822, 74.367490</span>
+        <span className="flex items-center gap-1.5"><span className="w-5 h-3.5 border-2 border-slate-300 inline-block" /> Factory boundary</span>
+        <span className="flex items-center gap-1.5"><span className="w-6 h-2 bg-[#f6c453] inline-block" /> Ferozepur Road</span>
+        <span className="flex items-center gap-1.5"><span className="w-6 h-2 bg-slate-300 inline-block" /> Small Rohi Nala Rd</span>
+        <span className="flex items-center gap-1.5"><span className="text-red-400 font-black">▲</span> North</span>
+        <a href="https://maps.google.com/?q=31.400822,74.367490" target="_blank" rel="noreferrer" className="ml-auto text-sky-400 hover:text-sky-300">Future Fashion (Pvt) Ltd • 31.400822, 74.367490 — Google Maps ↗</a>
       </div>
 
       {selected && (
