@@ -12,6 +12,8 @@ export async function listPanels({ includeDeleted = false } = {}) { const constr
 export async function getPanel(id) { const snapshot = await getDoc(doc(db, "powerhouse_panels", String(id))); return snapshot.exists() ? fromDoc(snapshot) : null; }
 
 export async function createPanel(payload) {
+  const code=String(payload?.panel_code||"").trim().toLowerCase();
+  if(code){const existing=await listPanels();if(existing.some(x=>String(x.panel_code||"").trim().toLowerCase()===code))throw new Error("This panel code already exists. Use a different code.");}
   const id = numericId(); const now = serverTimestamp();
   const panel = { ...payload, id, is_deleted:false, deleted:0, is_archived:false, archived:0, created_at:now, updated_at:now, effective_status:payload.status || "unknown" };
   delete panel.deleted_at; delete panel.deleted_by; delete panel.deletion_reason;
@@ -21,7 +23,7 @@ export async function createPanel(payload) {
   return getPanel(id);
 }
 async function findPanelDoc(id) { const direct = await getDoc(doc(db,"powerhouse_panels",String(id))); if (direct.exists()) return direct; const snapshot = await getDocs(query(panelsRef,where("id","==",String(id)))); return snapshot.docs[0] || null; }
-export async function updatePanel(id,payload) { const target=await findPanelDoc(id); if(!target) throw new Error("Panel not found"); await updateDoc(target.ref,{...payload,updated_at:serverTimestamp()}); return fromDoc(await getDoc(target.ref)); }
+export async function updatePanel(id,payload) { const target=await findPanelDoc(id); if(!target) throw new Error("Panel not found"); const {id:_pid,created_at:_pcreated,...cleanPayload}=payload||{};await updateDoc(target.ref,{...Object.fromEntries(Object.entries(cleanPayload).filter(([,v])=>v!==undefined)),updated_at:serverTimestamp()}); return fromDoc(await getDoc(target.ref)); }
 export async function updatePanelStatus(id,status,reason="") { const target=await findPanelDoc(id); if(!target) throw new Error("Panel not found"); const previous=fromDoc(target); const nextReason=reason||`Panel changed to ${status}`; await updateDoc(target.ref,{status,effective_status:status,status_reason:nextReason,updated_at:serverTimestamp()}); await addDoc(historyRef,{panel_id:String(id),action:"status_updated",previous_status:previous.status||"unknown",new_status:status,reason:nextReason,created_at:serverTimestamp()}); return fromDoc(await getDoc(target.ref)); }
 export async function archivePanel(id) { const target=await findPanelDoc(id); if(!target) throw new Error("Panel not found"); const panel=fromDoc(target); const now=new Date().toISOString(); await updateDoc(target.ref,{is_deleted:true,deleted:1,is_archived:true,archived:1,deleted_at:now,archived_at:now,updated_at:serverTimestamp()}); await addDoc(historyRef,{panel_id:String(id),action:"archived",panel_snapshot:panel,created_at:serverTimestamp()}); return {...panel,is_deleted:true,deleted_at:now}; }
 export async function restorePanel(id) { const target=await findPanelDoc(id); if(!target) throw new Error("Panel not found"); await updateDoc(target.ref,{is_deleted:false,deleted:0,is_archived:false,archived:0,deleted_at:null,archived_at:null,updated_at:serverTimestamp()}); await addDoc(historyRef,{panel_id:String(id),action:"restored",created_at:serverTimestamp()}); return fromDoc(await getDoc(target.ref)); }
@@ -41,7 +43,8 @@ async function normalizeRoute(payload={}) {
   // Keep both ends snapped to the panels so the saved route always joins them.
   route_points[0]={x:Number(source.x_position??route_points[0].x),y:Number(source.y_position??route_points[0].y)};
   route_points[route_points.length-1]={x:Number(destination.x_position??route_points[route_points.length-1].x),y:Number(destination.y_position??route_points[route_points.length-1].y)};
-  const {id:_ignored,created_at:_created,updated_at:_updated,...rest}=payload;
+  const {id:_ignored,created_at:_created,updated_at:_updated,...restRaw}=payload;
+  const rest=Object.fromEntries(Object.entries(restRaw).filter(([,v])=>v!==undefined));
   return {...rest,source_panel_id,destination_panel_id,source_panel_code:payload.source_panel_code||source.panel_code||"",destination_panel_code:payload.destination_panel_code||destination.panel_code||"",panel_id:destination_panel_id,route_points,points:route_points};
 }
 export async function createRoute(payload) { const route=await normalizeRoute(payload); const now=serverTimestamp(); const ref=await addDoc(routesRef,{...route,created_at:now,updated_at:now}); return fromDoc(await getDoc(ref)); }
