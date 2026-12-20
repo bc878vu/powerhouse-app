@@ -202,7 +202,9 @@ export default function InteractivePanelMap() {
           <div className="w-12 h-12 rounded-2xl bg-yellow-500 text-black flex items-center justify-center"><Map size={24} /></div>
           <div>
             <h2 className="text-xl md:text-2xl font-black text-white">Interactive Panel Map</h2>
-            <p className="text-slate-400 text-xs">Panel add kro, cable route set kro, zoom/pan kr ke network dekho.</p>
+            <p className="text-yellow-400 text-xs font-black">Future Fashion (Pvt) Ltd — Power House</p>
+            <p className="text-slate-400 text-xs">22-Km Ferozepur Road, 1-Km Small Rohi Nala Rd, Lahore • futurefashiontex.com</p>
+            <p className="text-slate-500 text-xs">Panel add kro, cable route set kro, zoom/pan kr ke network dekho.</p>
           </div>
         </div>
         <div className="flex flex-wrap gap-2 items-center">
@@ -363,10 +365,23 @@ export default function InteractivePanelMap() {
               </span>
             )}
           </div>
+          <div className="hidden md:block px-3.5 py-2 rounded-xl bg-black/85 border border-yellow-400/40 shadow-xl">
+            <p className="text-[11px] font-black text-yellow-400 leading-tight">Future Fashion (Pvt) Ltd</p>
+            <p className="text-[10px] text-slate-300 leading-tight">22-Km Ferozepur Road, 1-Km Small Rohi Nala Rd, Lahore</p>
+          </div>
           <div className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-[11px] font-black text-white">
             {visible.length} panels • {routes.length} routes
           </div>
         </div>
+      </div>
+
+      <div className="flex flex-wrap gap-x-5 gap-y-2 px-4 py-3 rounded-2xl bg-[#07101f] border border-white/10 text-[11px] font-bold text-slate-300">
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-green-500 inline-block" /> Live panel</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-red-500 inline-block" /> Off</span>
+        <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded bg-yellow-400 inline-block" /> Maintenance / Affected</span>
+        <span className="flex items-center gap-1.5"><span className="w-6 border-t-[3px] border-cyan-400 inline-block" /> Cable route</span>
+        <span className="flex items-center gap-1.5"><span className="w-6 border-t-[3px] border-dashed border-yellow-400 inline-block" /> New route (drawing)</span>
+        <span className="ml-auto text-slate-500">Future Fashion (Pvt) Ltd • 31.400822, 74.367490</span>
       </div>
 
       {selected && (
