@@ -16,7 +16,18 @@ const hours = v => { if (v === "" || v == null) return 0; const s = String(v).tr
 const hhmm = v => { const mins = Math.max(0, Math.round(num(v) * 60)); return `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, "0")}`; };
 const ts = v => v?.toMillis?.() || (typeof v?.seconds === "number" ? v.seconds * 1000 : Date.parse(v) || 0);
 const fuelRate = (engine, load) => { const kva = ENGINES[engine]?.ratedKVA || 0; const p = Math.max(25, Math.min(100, num(load))); const pts = [[25, kva * .05], [50, kva * .10], [80, kva * .16], [100, kva * .20]]; for (let i = 0; i < pts.length - 1; i++) { const [a, av] = pts[i], [b, bv] = pts[i + 1]; if (p <= b) return av + ((p - a) / (b - a)) * (bv - av); } return pts[3][1]; };
-const calcFuel = (engine, runtime, kwh) => { const cfg = ENGINES[engine], h = Math.max(0, num(runtime)); if (!cfg || h <= 0) return { fuel: 0, load: 0, rate: 0, estimated: false }; const k = num(kwh), estimated = k <= 0; const load = estimated ? 50 : Math.max(25, Math.min(100, (k / (cfg.ratedKW * h)) * 100)); const rate = fuelRate(engine, load); return { fuel: Number((rate * h).toFixed(2)), load, rate, estimated }; };
+// Fuel estimate calibration (verified 2026-12-20 against Boss's December 2026
+// actuals: generator diesel 14,525 L; runtime 1400 kVA 45:43, 1020 kVA 46:15,
+// 650 kVA 43:31; average 107.2 L/gen-hour). The rate curve below is linear:
+// rate = 0.002 * ratedKVA * loadPercent (L/h). At an assumed 50% load it
+// predicts 13,946 L for December (-4.0% vs actual); the implied average load
+// is 52.1%. Assumption: when kWh is not entered, use 52% estimated load,
+// which predicts 14,504 L (-0.1%). When kWh IS entered, load is computed
+// from real kWh and this estimate is not used. Per-generator December kWh
+// was not available, so this is an aggregate calibration, not a per-engine
+// fuel table; re-check when per-generator kWh readings are recorded.
+const ESTIMATED_LOAD_PERCENT = 52;
+const calcFuel = (engine, runtime, kwh) => { const cfg = ENGINES[engine], h = Math.max(0, num(runtime)); if (!cfg || h <= 0) return { fuel: 0, load: 0, rate: 0, estimated: false }; const k = num(kwh), estimated = k <= 0; const load = estimated ? ESTIMATED_LOAD_PERCENT : Math.max(25, Math.min(100, (k / (cfg.ratedKW * h)) * 100)); const rate = fuelRate(engine, load); return { fuel: Number((rate * h).toFixed(2)), load, rate, estimated }; };
 const newGen = engine => ({ id: `${Date.now()}-${Math.random()}`, engine, previousHours: "", currentHours: "", startTime: "", kwh: "" });
 const blankDraft = stock => ({ date: today(), previousStock: stock ?? "", incoming: "", generators: [newGen("1400kva")], usage: [{ name: "", amount: "" }], notes: "" });
 const loadDraft = () => { if (typeof window === "undefined") return blankDraft(""); try { const x = JSON.parse(localStorage.getItem(DRAFT_KEY) || "null"); if (!x?.date) return blankDraft(""); return { ...blankDraft(x.previousStock ?? ""), ...x, generators: (x.generators || []).map(g => ({ ...g, currentHours: g.currentHours ?? g.runHours ?? "", previousHours: g.previousHours ?? "" })) }; } catch { return blankDraft(""); } };
