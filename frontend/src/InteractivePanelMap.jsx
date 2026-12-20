@@ -1,20 +1,401 @@
-import React,{useEffect,useMemo,useRef,useState}from"react";
-import factoryMap from"./assets/factory-map.svg";import API from"./firebaseApi";import{useNavigate}from"react-router-dom";import{getUser}from"./utils/auth";
-import{AlertTriangle,Expand,Lock,Map,Minus,Move,Plus,RefreshCw,Search,Unlock,X,Zap}from"lucide-react";
-import{mapPoint,readLock,readViewport,writeLock,writeViewport}from"./pages/panelMapUtils";
-const STATUS={live:{color:"text-green-400",bg:"bg-green-500/15",icon:Zap},off:{color:"text-red-400",bg:"bg-red-500/15",icon:AlertTriangle},maintenance:{color:"text-yellow-400",bg:"bg-yellow-500/15",icon:AlertTriangle},affected:{color:"text-orange-400",bg:"bg-orange-500/15",icon:AlertTriangle}};
-export default function InteractivePanelMap(){
- const[panels,setPanels]=useState([]),[routes,setRoutes]=useState([]),[selected,setSelected]=useState(null),[search,setSearch]=useState(""),[loading,setLoading]=useState(true),[moving,setMoving]=useState(false),[locks,setLocks]=useState({}),[fullscreen,setFullscreen]=useState(false);const[viewport,setViewport]=useState(readViewport);const mapRef=useRef(null);const panRef=useRef(null);const navigate=useNavigate();const isAdmin=["admin","superadmin"].includes(getUser()?.role);
- const load=async()=>{setLoading(true);try{const[a,b]=await Promise.all([API.get("/panels"),API.get("/panels/routes/all")]);setPanels(a.data?.panels||[]);setRoutes(b.data?.routes||[])}catch(e){console.error(e)}finally{setLoading(false)}};
- useEffect(()=>{load();const u=API.subscribeToPanels?.(items=>setPanels(items));return()=>u?.()},[]);useEffect(()=>{const x={};panels.forEach(p=>x[p.id]=readLock(p.id));setLocks(x)},[panels]);useEffect(()=>writeViewport(viewport),[viewport]);
- const visible=useMemo(()=>{const q=search.trim().toLowerCase();return panels.filter(p=>!q||[p.panel_code,p.panel_name,p.panel_type,p.area,p.location].filter(Boolean).join(" ").toLowerCase().includes(q))},[panels,search]);
- const zoom=d=>setViewport(v=>({...v,scale:Math.max(.6,Math.min(3,+(v.scale+d).toFixed(2)))}));
- const panStart=e=>{if(moving)return;panRef.current={sx:e.clientX,sy:e.clientY,ox:viewport.x,oy:viewport.y};const move=x=>setViewport(v=>({...v,x:panRef.current.ox+x.clientX-panRef.current.sx,y:panRef.current.oy+x.clientY-panRef.current.sy}));const up=()=>{panRef.current=null;window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up)};window.addEventListener("pointermove",move);window.addEventListener("pointerup",up)};
- const dragPanel=(e,p)=>{if(!moving||locks[p.id])return;e.stopPropagation();const map=e.currentTarget.closest("[data-map]"),move=x=>{const q=mapPoint(x,map);setPanels(a=>a.map(v=>String(v.id)===String(p.id)?{...v,x_position:q.x,y_position:q.y}:v))},up=async x=>{window.removeEventListener("pointermove",move);window.removeEventListener("pointerup",up);const q=mapPoint(x,map);try{await API.put(`/panels/${p.id}`,{x_position:q.x,y_position:q.y})}catch{load()}};window.addEventListener("pointermove",move);window.addEventListener("pointerup",up)};
- const toggleLock=p=>{const n=!locks[p.id];writeLock(p.id,n);setLocks(a=>({...a,[p.id]:n}))};
- return <div className="space-y-5"><div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4"><div className="flex items-center gap-3"><div className="w-12 h-12 rounded-2xl bg-yellow-500 text-black flex items-center justify-center"><Map size={24}/></div><div><h2 className="text-xl md:text-2xl font-black text-white">Interactive Panel Map</h2><p className="text-slate-500 text-xs">Drag, lock, zoom, pan and inspect the electrical network.</p></div></div><div className="flex flex-wrap gap-2"><div className="relative flex-1 min-w-[180px]"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500"/><input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search panel" className="w-full bg-white/5 border border-white/10 rounded-xl pl-9 pr-3 py-2.5 text-xs text-white outline-none"/></div>{isAdmin&&<><button onClick={()=>navigate("/add-panel")} className="px-4 py-3 rounded-xl bg-green-500 text-black text-xs font-black"><Plus size={14} className="inline mr-1"/>Add Panel</button><button onClick={()=>navigate("/add-panel?tab=network")} className="px-4 py-3 rounded-xl bg-yellow-500 text-black text-xs font-black">Cable Routes</button></>}<button onClick={load} className="p-3 bg-white/5 border border-white/10 rounded-xl"><RefreshCw size={16} className={loading?"animate-spin":""}/></button><button onClick={()=>setMoving(v=>!v)} className={`p-3 rounded-xl border ${moving?"bg-yellow-500 text-black":"bg-white/5 text-white border-white/10"}`} title="Move panels"><Move size={16}/></button><button onClick={()=>setFullscreen(v=>!v)} className="p-3 bg-white/5 border border-white/10 rounded-xl"><Expand size={16}/></button></div></div>
- <div className={`${fullscreen?"fixed inset-3 z-[80]":"relative"} bg-[#020617] border border-white/10 rounded-3xl overflow-hidden`}><div className="absolute z-30 top-3 left-3 flex gap-2"><button onClick={()=>zoom(.15)} className="p-2.5 rounded-xl bg-black/70 border border-white/10"><Plus size={16}/></button><button onClick={()=>zoom(-.15)} className="p-2.5 rounded-xl bg-black/70 border border-white/10"><Minus size={16}/></button><button onClick={()=>setViewport({scale:1,x:0,y:0})} className="px-3 py-2.5 rounded-xl bg-black/70 border border-white/10 text-[10px] font-black">Reset</button></div><div className="absolute z-30 top-3 right-3 px-3 py-2 rounded-xl bg-black/70 border border-white/10 text-[10px] text-slate-300">{moving?"MOVE MODE":"PAN MODE"} • {Math.round(viewport.scale*100)}%</div>
- <div data-map ref={mapRef} onPointerDown={panStart} className={`${fullscreen?"h-[calc(100vh-24px)]":"h-[520px] md:h-[650px]"} relative bg-slate-950 select-none touch-none overflow-hidden`}><div data-map-inner className="absolute inset-0" style={{transform:`translate(${viewport.x}px,${viewport.y}px) scale(${viewport.scale})`,transformOrigin:"center"}}><img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain opacity-70 pointer-events-none"/>{routes.map(r=><svg key={r.id} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none"><polyline points={(r.route_points||[]).map(p=>`${p.x},${p.y}`).join(" ")} fill="none" stroke="#22d3ee" strokeWidth="1" vectorEffect="non-scaling-stroke"/></svg>)}{visible.map(p=>{const s=String(p.effective_status||p.status||"live").toLowerCase(),c=STATUS[s]||STATUS.live,I=c.icon;return <button key={p.id} type="button" title={p.panel_name} onPointerDown={e=>dragPanel(e,p)} onClick={e=>{e.stopPropagation();if(!moving)setSelected(p)}} style={{left:`${Number(p.x_position??50)}%`,top:`${Number(p.y_position??50)}%`}} className={`absolute -translate-x-1/2 -translate-y-1/2 min-w-9 min-h-9 px-2 rounded-xl ${c.bg} ${c.color} border-2 ${locks[p.id]?"border-yellow-400":"border-white/20"} shadow-xl flex items-center justify-center gap-1 z-20 ${moving?(locks[p.id]?"cursor-not-allowed":"cursor-grab"):"cursor-pointer"}`}><I size={13}/><span className="text-[9px] font-black max-w-24 truncate">{p.panel_code||"P"}</span></button>})}</div>{loading&&<div className="absolute inset-0 bg-black/20 flex items-center justify-center"><RefreshCw className="animate-spin text-yellow-500"/></div>}</div>
- <div className="absolute z-30 bottom-3 left-3 right-3 flex flex-wrap justify-between gap-2"><div className="flex gap-2">{selected&&<><button onClick={()=>toggleLock(selected)} className="px-3 py-2 rounded-xl bg-black/75 border border-white/10 text-xs">{locks[selected.id]?<Unlock size={13} className="inline mr-1"/>:<Lock size={13} className="inline mr-1"/>}{locks[selected.id]?"Unlock":"Lock"}</button><button onClick={()=>setSelected(null)} className="px-3 py-2 rounded-xl bg-black/75 border border-white/10 text-xs"><X size={13} className="inline mr-1"/>Close</button></>}</div><div className="px-3 py-2 rounded-xl bg-black/75 border border-white/10 text-[10px] text-slate-300">{visible.length} panels • {routes.length} routes</div></div></div>
- {selected&&<div className="fixed inset-0 z-[90] bg-black/80 p-4 overflow-auto" onClick={()=>setSelected(null)}><div className="max-w-2xl mx-auto my-8 bg-[#07101f] border border-white/10 rounded-3xl p-5" onClick={e=>e.stopPropagation()}><div className="flex justify-between"><div><p className="text-yellow-500 text-xs font-black">{selected.panel_code}</p><h3 className="text-2xl font-black">{selected.panel_name}</h3></div><button onClick={()=>setSelected(null)}><X/></button></div><div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">{[["Type",selected.panel_type],["Status",selected.status],["Voltage",selected.voltage],["Rated Current",selected.rated_current],["Manufacturer",selected.manufacturer],["Model",selected.model]].map(([k,v])=><div key={k} className="p-3 bg-white/5 rounded-xl"><p className="text-[9px] text-slate-500 uppercase font-black">{k}</p><p className="text-sm font-bold mt-1 break-words">{v||"N/A"}</p></div>)}</div></div></div>}</div>;
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import factoryMap from "./assets/factory-map.svg";
+import API from "./firebaseApi";
+import { useNavigate } from "react-router-dom";
+import { getUser } from "./utils/auth";
+import {
+  AlertTriangle, Cable, Expand, Lock, Map, Minus, Move, Plus,
+  RefreshCw, Search, Unlock, X, Zap, Undo2, Save, MousePointerClick,
+} from "lucide-react";
+import { mapPoint, readLock, readViewport, writeLock, writeViewport } from "./pages/panelMapUtils";
+
+const STATUS = {
+  live: { chip: "bg-green-500 text-black", icon: Zap },
+  off: { chip: "bg-red-500 text-white", icon: AlertTriangle },
+  maintenance: { chip: "bg-yellow-400 text-black", icon: AlertTriangle },
+  affected: { chip: "bg-orange-500 text-white", icon: AlertTriangle },
+};
+const panelPos = (p) => ({ x: Number(p?.x_position ?? 50), y: Number(p?.y_position ?? 50) });
+
+export default function InteractivePanelMap() {
+  const [panels, setPanels] = useState([]);
+  const [routes, setRoutes] = useState([]);
+  const [selected, setSelected] = useState(null);
+  const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [moving, setMoving] = useState(false);
+  const [locks, setLocks] = useState({});
+  const [fullscreen, setFullscreen] = useState(false);
+  const [viewport, setViewport] = useState(readViewport);
+  // mode: "view" | "add" (click map to place a new panel) | "route" (click map to add cable waypoints)
+  const [mode, setMode] = useState("view");
+  const [draftPoint, setDraftPoint] = useState(null);
+  const [form, setForm] = useState({ panel_code: "", panel_name: "", panel_type: "", status: "live" });
+  const [routeForm, setRouteForm] = useState({ source: "", destination: "", route_name: "" });
+  const [waypoints, setWaypoints] = useState([]);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [error, setError] = useState("");
+  const mapRef = useRef(null);
+  const panRef = useRef(null);
+  const navigate = useNavigate();
+
+  const user = getUser();
+  const role = String(user?.role || "").trim().toLowerCase();
+  const email = String(user?.email || "").trim().toLowerCase();
+  const isAdmin = ["admin", "superadmin"].includes(role) || email === "admin@powerhouse.com";
+
+  const load = async () => {
+    setLoading(true);
+    try {
+      const [a, b] = await Promise.all([API.get("/panels"), API.get("/panels/routes/all")]);
+      setPanels(a.data?.panels || []);
+      setRoutes(b.data?.routes || []);
+    } catch (e) {
+      console.error(e);
+      setError("Panels load nahi hue. Refresh dabao.");
+    } finally {
+      setLoading(false);
+    }
+  };
+  useEffect(() => {
+    load();
+    const u = API.subscribeToPanels?.((items) => setPanels(items));
+    return () => u?.();
+  }, []);
+  useEffect(() => {
+    const x = {};
+    panels.forEach((p) => { x[p.id] = readLock(p.id); });
+    setLocks(x);
+  }, [panels]);
+  useEffect(() => writeViewport(viewport), [viewport]);
+
+  const visible = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return panels.filter((p) => !q || [p.panel_code, p.panel_name, p.panel_type, p.area, p.location]
+      .filter(Boolean).join(" ").toLowerCase().includes(q));
+  }, [panels, search]);
+
+  const zoom = (d) => setViewport((v) => ({ ...v, scale: Math.max(0.6, Math.min(3, +(v.scale + d).toFixed(2))) }));
+
+  const panStart = (e) => {
+    if (moving || mode !== "view") return;
+    panRef.current = { sx: e.clientX, sy: e.clientY, ox: viewport.x, oy: viewport.y };
+    const move = (x) => setViewport((v) => ({ ...v, x: panRef.current.ox + x.clientX - panRef.current.sx, y: panRef.current.oy + x.clientY - panRef.current.sy }));
+    const up = () => {
+      panRef.current = null;
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const mapClick = (e) => {
+    if (!isAdmin || mode === "view" || moving) return;
+    const q = mapPoint(e, e.currentTarget);
+    if (mode === "add") {
+      setDraftPoint(q);
+      setMessage("Jagah select ho gayi. Ab code + name likh kr Save Panel dabao.");
+      setError("");
+    } else if (mode === "route") {
+      if (waypoints.length < 2) { setError("Pehly source aur destination panel select kro, phir Start Route dabao."); return; }
+      // Insert before the destination point so the cable never overshoots it.
+      setWaypoints((w) => [...w.slice(0, -1), q, w[w.length - 1]]);
+    }
+  };
+
+  const dragPanel = (e, p) => {
+    if (!moving || locks[p.id]) return;
+    e.stopPropagation();
+    const map = e.currentTarget.closest("[data-map]");
+    const move = (x) => {
+      const q = mapPoint(x, map);
+      setPanels((a) => a.map((v) => (String(v.id) === String(p.id) ? { ...v, x_position: q.x, y_position: q.y } : v)));
+    };
+    const up = async (x) => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+      const q = mapPoint(x, map);
+      try { await API.put(`/panels/${p.id}`, { x_position: q.x, y_position: q.y }); } catch { load(); }
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+
+  const toggleLock = (p) => {
+    const n = !locks[p.id];
+    writeLock(p.id, n);
+    setLocks((a) => ({ ...a, [p.id]: n }));
+  };
+
+  const startAdd = () => { setMode("add"); setMoving(false); setDraftPoint(null); setMessage("Map pr click kr ke panel ki jagah chuno."); setError(""); };
+  const startRouteMode = () => { setMode("route"); setMoving(false); setWaypoints([]); setMessage("Source aur destination panel select kro, phir Start Route dabao."); setError(""); };
+  const cancelMode = () => { setMode("view"); setDraftPoint(null); setWaypoints([]); setMessage(""); setError(""); };
+
+  const savePanel = async () => {
+    const code = form.panel_code.trim();
+    const name = form.panel_name.trim();
+    if (!draftPoint) { setError("Pehly map pr click kr ke panel ki jagah chuno."); return; }
+    if (!code || !name) { setError("Panel code aur name dono likho."); return; }
+    if (panels.some((p) => String(p.panel_code || "").trim().toLowerCase() === code.toLowerCase())) {
+      setError("Ye panel code pehly se mojood ha. Doosra code likho."); return;
+    }
+    setSaving(true); setError("");
+    try {
+      const res = await API.post("/panels", {
+        panel_code: code, panel_name: name, panel_type: form.panel_type.trim(),
+        status: form.status, x_position: draftPoint.x, y_position: draftPoint.y,
+      });
+      const saved = res.data?.panel;
+      await load();
+      setForm({ panel_code: "", panel_name: "", panel_type: "", status: "live" });
+      setDraftPoint(null);
+      setMessage(`Panel ${code} save ho gaya. Ab is ki cable route set kr sakte ho.`);
+      // Jump straight into route building for the new panel.
+      setMode("route");
+      setWaypoints([]);
+      if (saved?.id) setRouteForm((f) => ({ ...f, destination: String(saved.id), route_name: `${name} Cable Route` }));
+    } catch (e) {
+      setError(e?.message || "Panel save nahi hua. Dobara try kro.");
+    } finally { setSaving(false); }
+  };
+
+  const beginRoute = () => {
+    const source = panels.find((p) => String(p.id) === String(routeForm.source));
+    const destination = panels.find((p) => String(p.id) === String(routeForm.destination));
+    if (!source || !destination) { setError("Source aur destination dono panel select kro."); return; }
+    if (String(source.id) === String(destination.id)) { setError("Source aur destination alag panel honay chahiye."); return; }
+    setWaypoints([panelPos(source), panelPos(destination)]);
+    setError("");
+    setMessage("Route start ho gaya. Map pr click kr ke cable ke points lagao, phir Save Route dabao.");
+  };
+
+  const saveRoute = async () => {
+    if (waypoints.length < 2) { setError("Pehly Start Route dabao, phir points lagao."); return; }
+    setSaving(true); setError("");
+    try {
+      await API.post("/panels/routes", {
+        source_panel_id: routeForm.source,
+        destination_panel_id: routeForm.destination,
+        route_name: routeForm.route_name.trim() || "Cable Route",
+        route_points: waypoints,
+      });
+      await load();
+      setWaypoints([]);
+      setMode("view");
+      setMessage("Cable route save ho gaya. Reload pr bhi yahi dikhe ga.");
+    } catch (e) {
+      setError(e?.message || "Route save nahi hua. Dobara try kro.");
+    } finally { setSaving(false); }
+  };
+
+  const btn = "px-3.5 py-2.5 rounded-xl text-xs font-black flex items-center gap-1.5 shrink-0";
+  const input = "w-full bg-white/5 border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white outline-none placeholder:text-slate-500";
+  const select = "w-full bg-[#0b1220] border border-white/15 rounded-xl px-3 py-2.5 text-xs text-white outline-none";
+
+  return (
+    <div className="space-y-4">
+      {/* Header + toolbar (always visible, never admin-hidden without a message) */}
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-yellow-500 text-black flex items-center justify-center"><Map size={24} /></div>
+          <div>
+            <h2 className="text-xl md:text-2xl font-black text-white">Interactive Panel Map</h2>
+            <p className="text-slate-400 text-xs">Panel add kro, cable route set kro, zoom/pan kr ke network dekho.</p>
+          </div>
+        </div>
+        <div className="flex flex-wrap gap-2 items-center">
+          <div className="relative flex-1 min-w-[160px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search panel" className={`${input} pl-9`} />
+          </div>
+          {isAdmin ? (
+            <>
+              <button onClick={startAdd} className={`${btn} ${mode === "add" ? "bg-white text-black" : "bg-green-500 text-black"}`}><Plus size={15} />Add Panel</button>
+              <button onClick={startRouteMode} className={`${btn} ${mode === "route" ? "bg-white text-black" : "bg-yellow-500 text-black"}`}><Cable size={15} />Cable Route</button>
+            </>
+          ) : (
+            <span className="px-3.5 py-2.5 rounded-xl bg-red-500/15 border border-red-400/40 text-red-300 text-xs font-bold">
+              Panel add / cable route sirf admin kr sakta ha. Admin account se login kro.
+            </span>
+          )}
+          <button onClick={load} title="Refresh" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
+          <button onClick={() => { setMoving((v) => !v); setMode("view"); }} title="Move panels" className={`p-2.5 rounded-xl border ${moving ? "bg-yellow-500 text-black border-yellow-500" : "bg-white/10 text-white border-white/15"}`}><Move size={16} /></button>
+          <button onClick={() => setFullscreen((v) => !v)} title="Fullscreen" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><Expand size={16} /></button>
+        </div>
+      </div>
+
+      {(message || error) && (
+        <div className={`px-4 py-3 rounded-2xl text-xs font-bold border ${error ? "bg-red-500/15 border-red-400/40 text-red-200" : "bg-green-500/15 border-green-400/40 text-green-200"}`}>
+          {error || message}
+        </div>
+      )}
+
+      {/* Add panel form */}
+      {isAdmin && mode === "add" && (
+        <div className="bg-[#07101f] border border-green-400/30 rounded-3xl p-4 space-y-3">
+          <p className="text-white text-sm font-black flex items-center gap-2"><MousePointerClick size={16} className="text-green-400" />
+            Add Panel on Map {draftPoint ? <span className="text-green-400 text-xs">— jagah select ho gayi ✓</span> : <span className="text-slate-400 text-xs">— map pr click kr ke jagah chuno</span>}
+          </p>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-2">
+            <input value={form.panel_code} onChange={(e) => setForm({ ...form, panel_code: e.target.value })} placeholder="Panel code (A-002)" className={input} />
+            <input value={form.panel_name} onChange={(e) => setForm({ ...form, panel_name: e.target.value })} placeholder="Panel name" className={input} />
+            <input value={form.panel_type} onChange={(e) => setForm({ ...form, panel_type: e.target.value })} placeholder="Type (LT / DB / MCC)" className={input} />
+            <select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value })} className={select}>
+              <option value="live">Live</option><option value="off">Off</option>
+              <option value="maintenance">Maintenance</option><option value="affected">Affected</option>
+            </select>
+            <div className="flex gap-2">
+              <button onClick={savePanel} disabled={saving} className={`${btn} bg-green-500 text-black flex-1 justify-center disabled:opacity-50`}><Save size={15} />{saving ? "Saving…" : "Save Panel"}</button>
+              <button onClick={cancelMode} className={`${btn} bg-white/10 text-white border border-white/15`}><X size={15} />Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Cable route form */}
+      {isAdmin && mode === "route" && (
+        <div className="bg-[#07101f] border border-yellow-400/30 rounded-3xl p-4 space-y-3">
+          <p className="text-white text-sm font-black flex items-center gap-2"><Cable size={16} className="text-yellow-400" />
+            Cable Route {waypoints.length >= 2
+              ? <span className="text-yellow-300 text-xs">— map pr click kr ke points lagao ({waypoints.length} points)</span>
+              : <span className="text-slate-400 text-xs">— source + destination select kr ke Start Route dabao</span>}
+          </p>
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <select value={routeForm.source} onChange={(e) => setRouteForm({ ...routeForm, source: e.target.value })} className={select}>
+              <option value="">Source panel…</option>
+              {panels.map((p) => <option key={p.id} value={p.id}>{p.panel_code} — {p.panel_name}</option>)}
+            </select>
+            <select value={routeForm.destination} onChange={(e) => setRouteForm({ ...routeForm, destination: e.target.value })} className={select}>
+              <option value="">Destination panel…</option>
+              {panels.map((p) => <option key={p.id} value={p.id}>{p.panel_code} — {p.panel_name}</option>)}
+            </select>
+            <input value={routeForm.route_name} onChange={(e) => setRouteForm({ ...routeForm, route_name: e.target.value })} placeholder="Route name" className={input} />
+            <div className="flex gap-2 flex-wrap">
+              <button onClick={beginRoute} className={`${btn} bg-white text-black`}>Start / Reset Route</button>
+              <button onClick={() => setWaypoints((w) => (w.length > 2 ? [...w.slice(0, -2), w[w.length - 1]] : w))} disabled={waypoints.length <= 2} className={`${btn} bg-white/10 text-white border border-white/15 disabled:opacity-40`}><Undo2 size={14} />Undo Point</button>
+              <button onClick={saveRoute} disabled={saving || waypoints.length < 2} className={`${btn} bg-yellow-500 text-black disabled:opacity-50`}><Save size={15} />{saving ? "Saving…" : "Save Route"}</button>
+              <button onClick={cancelMode} className={`${btn} bg-white/10 text-white border border-white/15`}><X size={15} />Cancel</button>
+            </div>
+          </div>
+          {panels.length < 2 && <p className="text-yellow-300 text-xs font-bold">Route ke liye kam az kam 2 panel chahiye. Pehly Add Panel se doosra panel banao.</p>}
+        </div>
+      )}
+
+      {/* Map */}
+      <div className={`${fullscreen ? "fixed inset-3 z-[80]" : "relative"} bg-[#020617] border border-white/10 rounded-3xl overflow-hidden`}>
+        {/* Overlay toolbar: stays on the map even when the page is scrolled */}
+        <div className="absolute z-30 top-3 left-3 flex flex-wrap gap-2 max-w-[calc(100%-24px)]">
+          {isAdmin && (
+            <>
+              <button onClick={startAdd} className={`${btn} shadow-xl ${mode === "add" ? "bg-white text-black" : "bg-green-500 text-black"}`}><Plus size={15} />Add Panel</button>
+              <button onClick={startRouteMode} className={`${btn} shadow-xl ${mode === "route" ? "bg-white text-black" : "bg-yellow-500 text-black"}`}><Cable size={15} />Cable Route</button>
+            </>
+          )}
+          <button onClick={() => zoom(0.15)} title="Zoom in" className="p-2.5 rounded-xl bg-black/80 border border-white/25 text-white shadow-xl"><Plus size={16} /></button>
+          <button onClick={() => zoom(-0.15)} title="Zoom out" className="p-2.5 rounded-xl bg-black/80 border border-white/25 text-white shadow-xl"><Minus size={16} /></button>
+          <button onClick={() => setViewport({ scale: 1, x: 0, y: 0 })} className="px-3 py-2.5 rounded-xl bg-black/80 border border-white/25 text-white text-[11px] font-black shadow-xl">Reset View</button>
+        </div>
+        <div className="absolute z-30 top-3 right-3 px-3 py-2 rounded-xl bg-black/80 border border-white/25 text-[11px] font-black text-white shadow-xl">
+          {mode === "add" ? "ADD PANEL MODE" : mode === "route" ? "CABLE ROUTE MODE" : moving ? "MOVE MODE" : "PAN MODE"} • {Math.round(viewport.scale * 100)}%
+        </div>
+
+        <div data-map ref={mapRef} onPointerDown={panStart} onClick={mapClick}
+          className={`${fullscreen ? "h-[calc(100vh-24px)]" : "h-[520px] md:h-[650px]"} relative bg-slate-950 select-none touch-none overflow-hidden ${mode !== "view" ? "cursor-crosshair" : ""}`}>
+          <div data-map-inner className="absolute inset-0" style={{ transform: `translate(${viewport.x}px,${viewport.y}px) scale(${viewport.scale})`, transformOrigin: "center" }}>
+            <img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain opacity-80 pointer-events-none" />
+            {routes.map((r) => (
+              <svg key={r.id} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
+                <polyline points={(r.route_points || r.points || []).map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#0891b2" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+                <polyline points={(r.route_points || r.points || []).map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#22d3ee" strokeWidth="1.5" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              </svg>
+            ))}
+            {waypoints.length >= 2 && (
+              <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none z-10">
+                <polyline points={waypoints.map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#facc15" strokeWidth="2.5" strokeDasharray="6 4" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              </svg>
+            )}
+            {waypoints.map((p, i) => (
+              <span key={i} style={{ left: `${p.x}%`, top: `${p.y}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-3.5 h-3.5 rounded-full bg-yellow-400 border-2 border-black z-20 pointer-events-none" />
+            ))}
+            {draftPoint && (
+              <span style={{ left: `${draftPoint.x}%`, top: `${draftPoint.y}%` }}
+                className="absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-xl bg-white text-black text-[11px] font-black border-2 border-green-500 shadow-2xl z-20 pointer-events-none">
+                + New Panel
+              </span>
+            )}
+            {visible.map((p) => {
+              const s = String(p.effective_status || p.status || "live").toLowerCase();
+              const c = STATUS[s] || STATUS.live;
+              const I = c.icon;
+              return (
+                <button key={p.id} type="button" title={`${p.panel_code || ""} ${p.panel_name || ""}`}
+                  onPointerDown={(e) => dragPanel(e, p)}
+                  onClick={(e) => { e.stopPropagation(); if (!moving && mode === "view") setSelected(p); }}
+                  style={{ left: `${Number(p.x_position ?? 50)}%`, top: `${Number(p.y_position ?? 50)}%` }}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-xl ${c.chip} border-2 ${locks[p.id] ? "border-yellow-300" : "border-black/70"} shadow-2xl flex items-center gap-1.5 z-20 ${moving ? (locks[p.id] ? "cursor-not-allowed" : "cursor-grab") : "cursor-pointer"}`}>
+                  <I size={14} />
+                  <span className="text-[11px] font-black whitespace-nowrap">{p.panel_code || "P"}</span>
+                  {p.panel_name && <span className="text-[10px] font-bold whitespace-nowrap max-w-28 truncate">{p.panel_name}</span>}
+                </button>
+              );
+            })}
+          </div>
+          {loading && <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-40"><RefreshCw className="animate-spin text-yellow-500" /></div>}
+        </div>
+
+        <div className="absolute z-30 bottom-3 left-3 right-3 flex flex-wrap justify-between gap-2 pointer-events-none">
+          <div className="flex gap-2 pointer-events-auto">
+            {selected && (
+              <>
+                <button onClick={() => toggleLock(selected)} className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-white text-xs font-bold">
+                  {locks[selected.id] ? <Unlock size={13} className="inline mr-1" /> : <Lock size={13} className="inline mr-1" />}
+                  {locks[selected.id] ? "Unlock" : "Lock"}
+                </button>
+                <button onClick={() => setSelected(null)} className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-white text-xs font-bold"><X size={13} className="inline mr-1" />Close</button>
+              </>
+            )}
+            {!isAdmin && (
+              <span className="px-3 py-2 rounded-xl bg-black/85 border border-red-400/50 text-red-200 text-[11px] font-bold">
+                Panel add sirf admin kr sakta ha
+              </span>
+            )}
+          </div>
+          <div className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-[11px] font-black text-white">
+            {visible.length} panels • {routes.length} routes
+          </div>
+        </div>
+      </div>
+
+      {selected && (
+        <div className="fixed inset-0 z-[90] bg-black/80 p-4 overflow-auto" onClick={() => setSelected(null)}>
+          <div className="max-w-2xl mx-auto my-8 bg-[#07101f] border border-white/10 rounded-3xl p-5" onClick={(e) => e.stopPropagation()}>
+            <div className="flex justify-between">
+              <div><p className="text-yellow-500 text-xs font-black">{selected.panel_code}</p><h3 className="text-2xl font-black text-white">{selected.panel_name}</h3></div>
+              <button onClick={() => setSelected(null)} className="text-white"><X /></button>
+            </div>
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 mt-5">
+              {[["Type", selected.panel_type], ["Status", selected.status], ["Voltage", selected.voltage],
+                ["Rated Current", selected.rated_current], ["Manufacturer", selected.manufacturer], ["Model", selected.model]]
+                .map(([k, v]) => (
+                  <div key={k} className="p-3 bg-white/5 rounded-xl">
+                    <p className="text-[9px] text-slate-500 uppercase font-black">{k}</p>
+                    <p className="text-sm font-bold mt-1 break-words text-white">{v || "N/A"}</p>
+                  </div>
+                ))}
+            </div>
+            {isAdmin && (
+              <div className="flex gap-2 mt-5">
+                <button onClick={() => { setSelected(null); startRouteMode(); setRouteForm((f) => ({ ...f, source: String(selected.id) })); }}
+                  className={`${btn} bg-yellow-500 text-black`}><Cable size={15} />Is panel se Cable Route</button>
+                <button onClick={() => navigate(`/add-panel/${selected.id}`)} className={`${btn} bg-white/10 text-white border border-white/15`}>Panel Details / Edit</button>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
