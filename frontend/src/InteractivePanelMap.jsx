@@ -4,16 +4,16 @@ import API from "./firebaseApi";
 import { useNavigate } from "react-router-dom";
 import { getUser } from "./utils/auth";
 import {
-  AlertTriangle, Cable, Expand, Lock, Map, Minus, Move, Plus,
-  RefreshCw, Search, Unlock, X, Zap, Undo2, Save, MousePointerClick,
+  AlertTriangle, Cable, Expand, Map, Minus, Move, Plus,
+  RefreshCw, Search, X, Zap, Undo2, Save, MousePointerClick,
 } from "lucide-react";
-import { mapPoint, readLock, readViewport, writeLock, writeViewport } from "./pages/panelMapUtils";
+import { mapPoint, readLock, readViewport, writeViewport } from "./pages/panelMapUtils";
 
 const STATUS = {
-  live: { chip: "bg-green-500 text-black", icon: Zap },
-  off: { chip: "bg-red-500 text-white", icon: AlertTriangle },
-  maintenance: { chip: "bg-yellow-400 text-black", icon: AlertTriangle },
-  affected: { chip: "bg-orange-500 text-white", icon: AlertTriangle },
+  live: { dot: "bg-green-500 text-white", icon: Zap },
+  off: { dot: "bg-red-500 text-white", icon: AlertTriangle },
+  maintenance: { dot: "bg-yellow-400 text-black", icon: AlertTriangle },
+  affected: { dot: "bg-orange-500 text-white", icon: AlertTriangle },
 };
 const panelPos = (p) => ({ x: Number(p?.x_position ?? 50), y: Number(p?.y_position ?? 50) });
 
@@ -123,12 +123,6 @@ export default function InteractivePanelMap() {
     window.addEventListener("pointerup", up);
   };
 
-  const toggleLock = (p) => {
-    const n = !locks[p.id];
-    writeLock(p.id, n);
-    setLocks((a) => ({ ...a, [p.id]: n }));
-  };
-
   const startAdd = () => { setMode("add"); setMoving(false); setDraftPoint(null); setMessage("Map pr click kr ke panel ki jagah chuno."); setError(""); };
   const startRouteMode = () => { setMode("route"); setMoving(false); setWaypoints([]); setMessage("Source aur destination panel select kro, phir Start Route dabao."); setError(""); };
   const cancelMode = () => { setMode("view"); setDraftPoint(null); setWaypoints([]); setMessage(""); setError(""); };
@@ -225,6 +219,9 @@ export default function InteractivePanelMap() {
           <button onClick={load} title="Refresh" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><RefreshCw size={16} className={loading ? "animate-spin" : ""} /></button>
           <button onClick={() => { setMoving((v) => !v); setMode("view"); }} title="Move panels" className={`p-2.5 rounded-xl border ${moving ? "bg-yellow-500 text-black border-yellow-500" : "bg-white/10 text-white border-white/15"}`}><Move size={16} /></button>
           <button onClick={() => setFullscreen((v) => !v)} title="Fullscreen" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><Expand size={16} /></button>
+          <button onClick={() => zoom(0.15)} title="Zoom in" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><Plus size={16} /></button>
+          <button onClick={() => zoom(-0.15)} title="Zoom out" className="p-2.5 bg-white/10 border border-white/15 rounded-xl text-white"><Minus size={16} /></button>
+          <button onClick={() => setViewport({ scale: 1, x: 0, y: 0 })} title="Reset view" className="px-3 py-2.5 bg-white/10 border border-white/15 rounded-xl text-white text-[11px] font-black">{Math.round(viewport.scale * 100)}%</button>
         </div>
       </div>
 
@@ -286,27 +283,12 @@ export default function InteractivePanelMap() {
       )}
 
       {/* Map */}
-      <div className={`${fullscreen ? "fixed inset-3 z-[80]" : "relative"} bg-[#020617] border border-white/10 rounded-3xl overflow-hidden`}>
-        {/* Overlay toolbar: stays on the map even when the page is scrolled */}
-        <div className="absolute z-30 top-3 left-3 flex flex-wrap gap-2 max-w-[calc(100%-24px)]">
-          {isAdmin && (
-            <>
-              <button onClick={startAdd} className={`${btn} shadow-xl ${mode === "add" ? "bg-white text-black" : "bg-green-500 text-black"}`}><Plus size={15} />Add Panel</button>
-              <button onClick={startRouteMode} className={`${btn} shadow-xl ${mode === "route" ? "bg-white text-black" : "bg-yellow-500 text-black"}`}><Cable size={15} />Cable Route</button>
-            </>
-          )}
-          <button onClick={() => zoom(0.15)} title="Zoom in" className="p-2.5 rounded-xl bg-black/80 border border-white/25 text-white shadow-xl"><Plus size={16} /></button>
-          <button onClick={() => zoom(-0.15)} title="Zoom out" className="p-2.5 rounded-xl bg-black/80 border border-white/25 text-white shadow-xl"><Minus size={16} /></button>
-          <button onClick={() => setViewport({ scale: 1, x: 0, y: 0 })} className="px-3 py-2.5 rounded-xl bg-black/80 border border-white/25 text-white text-[11px] font-black shadow-xl">Reset View</button>
-        </div>
-        <div className="absolute z-30 top-3 right-3 px-3 py-2 rounded-xl bg-black/80 border border-white/25 text-[11px] font-black text-white shadow-xl">
-          {mode === "add" ? "ADD PANEL MODE" : mode === "route" ? "CABLE ROUTE MODE" : moving ? "MOVE MODE" : "PAN MODE"} • {Math.round(viewport.scale * 100)}%
-        </div>
-
+      <div className={`${fullscreen ? "fixed inset-3 z-[80]" : "relative"} bg-[#dfe7ee] border border-white/10 rounded-3xl overflow-hidden shadow-2xl`}>
         <div data-map ref={mapRef} onPointerDown={panStart} onClick={mapClick}
-          className={`${fullscreen ? "h-[calc(100vh-24px)]" : "h-[520px] md:h-[650px]"} relative bg-slate-950 select-none touch-none overflow-hidden ${mode !== "view" ? "cursor-crosshair" : ""}`}>
+          className={`${fullscreen ? "h-[calc(100vh-24px)]" : "h-[520px] md:h-[650px]"} relative select-none touch-none overflow-hidden ${mode !== "view" ? "cursor-crosshair" : "cursor-grab active:cursor-grabbing"}`}
+          style={{ backgroundColor: "#e9eef3", backgroundImage: "linear-gradient(rgba(100,116,139,.14) 1px, transparent 1px), linear-gradient(90deg, rgba(100,116,139,.14) 1px, transparent 1px)", backgroundSize: "44px 44px" }}>
           <div data-map-inner className="absolute inset-0" style={{ transform: `translate(${viewport.x}px,${viewport.y}px) scale(${viewport.scale})`, transformOrigin: "center" }}>
-            <img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain opacity-80 pointer-events-none" />
+            <img src={factoryMap} alt="Factory map" className="absolute inset-0 w-full h-full object-contain pointer-events-none" style={{ filter: "drop-shadow(0 10px 24px rgba(15,23,42,.22))" }} />
             {routes.map((r) => (
               <svg key={r.id} viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 w-full h-full pointer-events-none">
                 <polyline points={(r.route_points || r.points || []).map((p) => `${p.x},${p.y}`).join(" ")} fill="none" stroke="#0891b2" strokeWidth="3" vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
@@ -324,8 +306,8 @@ export default function InteractivePanelMap() {
             ))}
             {draftPoint && (
               <span style={{ left: `${draftPoint.x}%`, top: `${draftPoint.y}%` }}
-                className="absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-xl bg-white text-black text-[11px] font-black border-2 border-green-500 shadow-2xl z-20 pointer-events-none">
-                + New Panel
+                className="absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-green-500 text-white border-2 border-white shadow-xl z-20 pointer-events-none flex items-center justify-center">
+                <Plus size={13} />
               </span>
             )}
             {visible.map((p) => {
@@ -334,13 +316,12 @@ export default function InteractivePanelMap() {
               const I = c.icon;
               return (
                 <button key={p.id} type="button" title={`${p.panel_code || ""} ${p.panel_name || ""}`}
+                  aria-label={`${p.panel_code || "Panel"} ${p.panel_name || ""}`}
                   onPointerDown={(e) => dragPanel(e, p)}
-                  onClick={(e) => { e.stopPropagation(); if (!moving && mode === "view") setSelected(p); }}
+                  onClick={(e) => { e.stopPropagation(); if (!moving && mode === "view") { if (isAdmin) navigate(`/add-panel/${p.id}`); else setSelected(p); } }}
                   style={{ left: `${Number(p.x_position ?? 50)}%`, top: `${Number(p.y_position ?? 50)}%` }}
-                  className={`absolute -translate-x-1/2 -translate-y-1/2 px-2.5 py-1.5 rounded-xl ${c.chip} border-2 ${locks[p.id] ? "border-yellow-300" : "border-black/70"} shadow-2xl flex items-center gap-1.5 z-20 ${moving ? (locks[p.id] ? "cursor-not-allowed" : "cursor-grab") : "cursor-pointer"}`}>
-                  <I size={14} />
-                  <span className="text-[11px] font-black whitespace-nowrap">{p.panel_code || "P"}</span>
-                  {p.panel_name && <span className="text-[10px] font-bold whitespace-nowrap max-w-28 truncate">{p.panel_name}</span>}
+                  className={`absolute -translate-x-1/2 -translate-y-1/2 w-6 h-6 rounded-full ${c.dot} border-2 ${locks[p.id] ? "border-yellow-300" : "border-white"} shadow-[0_2px_8px_rgba(15,23,42,.45)] flex items-center justify-center z-20 transition-transform hover:scale-125 ${moving ? (locks[p.id] ? "cursor-not-allowed" : "cursor-grab") : "cursor-pointer"}`}>
+                  <I size={12} />
                 </button>
               );
             })}
@@ -348,31 +329,6 @@ export default function InteractivePanelMap() {
           {loading && <div className="absolute inset-0 bg-black/20 flex items-center justify-center z-40"><RefreshCw className="animate-spin text-yellow-500" /></div>}
         </div>
 
-        <div className="absolute z-30 bottom-3 left-3 right-3 flex flex-wrap justify-between gap-2 pointer-events-none">
-          <div className="flex gap-2 pointer-events-auto">
-            {selected && (
-              <>
-                <button onClick={() => toggleLock(selected)} className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-white text-xs font-bold">
-                  {locks[selected.id] ? <Unlock size={13} className="inline mr-1" /> : <Lock size={13} className="inline mr-1" />}
-                  {locks[selected.id] ? "Unlock" : "Lock"}
-                </button>
-                <button onClick={() => setSelected(null)} className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-white text-xs font-bold"><X size={13} className="inline mr-1" />Close</button>
-              </>
-            )}
-            {!isAdmin && (
-              <span className="px-3 py-2 rounded-xl bg-black/85 border border-red-400/50 text-red-200 text-[11px] font-bold">
-                Panel add sirf admin kr sakta ha
-              </span>
-            )}
-          </div>
-          <div className="hidden md:block px-3.5 py-2 rounded-xl bg-black/85 border border-yellow-400/40 shadow-xl">
-            <p className="text-[11px] font-black text-yellow-400 leading-tight">Future Fashion (Pvt) Ltd</p>
-            <p className="text-[10px] text-slate-300 leading-tight">22-Km Ferozepur Road, 1-Km Small Rohi Nala Rd, Lahore</p>
-          </div>
-          <div className="px-3 py-2 rounded-xl bg-black/85 border border-white/25 text-[11px] font-black text-white">
-            {visible.length} panels • {routes.length} routes
-          </div>
-        </div>
       </div>
 
       <div className="flex flex-wrap gap-x-5 gap-y-2 px-4 py-3 rounded-2xl bg-[#07101f] border border-white/10 text-[11px] font-bold text-slate-300">
