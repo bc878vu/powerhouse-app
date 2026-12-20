@@ -1,5 +1,6 @@
 export const clamp=(v,min=0,max=100)=>Math.max(min,Math.min(max,Number(v)||0));
-export const mapPoint=(event,element)=>{const r=element.getBoundingClientRect();return{x:+clamp(((event.clientX-r.left)/r.width)*100).toFixed(3),y:+clamp(((event.clientY-r.top)/r.height)*100).toFixed(3)}};
+export const mapInner=element=>element?.querySelector?.("[data-map-inner]")||element;
+export const mapPoint=(event,element)=>{const r=mapInner(element).getBoundingClientRect();return{x:+clamp(((event.clientX-r.left)/r.width)*100).toFixed(3),y:+clamp(((event.clientY-r.top)/r.height)*100).toFixed(3)}};
 export const routeLengthFeet=(points,width,height)=>{const w=Number(width)||0,h=Number(height)||0;if(!w||!h||!Array.isArray(points)||points.length<2)return 0;let total=0;for(let i=1;i<points.length;i++){const dx=(Number(points[i].x)-Number(points[i-1].x))*w/100;const dy=(Number(points[i].y)-Number(points[i-1].y))*h/100;total+=Math.hypot(dx,dy)}return Number(total.toFixed(2))};
 export const routeLengthMeters=(points,width,height)=>Number((routeLengthFeet(points,width,height)*0.3048).toFixed(2));
 export const parseNumber=v=>{const n=parseFloat(String(v??"").replace(/,/g,""));return Number.isFinite(n)?n:null};
